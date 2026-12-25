@@ -1,0 +1,11 @@
+{
+  "name": "specpass",
+  "version": "0.1.0",
+  "description": "Open-source AS9102 FAI & PPAP autopilot with cross-model verification and cryptographic Verified Quality Passports.",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "license": "MIT"
+}

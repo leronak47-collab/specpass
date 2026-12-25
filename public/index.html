@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpecPass — Open-Source AS9102 FAI &amp; Verified Quality Passport</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; color: #000 !important; }
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .fade-in { animation: fadeIn 0.22s ease-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+    <!-- Top Header -->
+    <header class="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[var(--border)]">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-bold text-sm shrink-0">
+          SP
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-semibold tracking-tight text-[var(--foreground)]">SpecPass</h1>
+            <span class="text-xs px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] font-mono">MIT Open-Source Core</span>
+            <span class="text-xs px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)]">Austin, TX Pilot</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)] mt-0.5">AS9102 Rev C FAI &amp; PPAP Autopilot · Cross-Model Verification · Verified Quality Passport</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <select id="sampleSelect" class="text-xs px-2.5 py-1.5 rounded-md bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none">
+          <option value="aerospace">Sample 1: SpaceX Bastrop — Ti-6Al-4V Bracket (AS9102)</option>
+          <option value="ev">Sample 2: Giga Texas — 4680 Cooling Manifold (PPAP L3)</option>
+          <option value="semi">Sample 3: Samsung Taylor — Wafer Chuck Base (CoC)</option>
+        </select>
+        <button id="exportJsonBtn" class="text-xs px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition cursor-pointer">
+          Export JSON
+        </button>
+        <button id="printBtn" class="text-xs px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90 transition cursor-pointer">
+          Print / Save PDF
+        </button>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="no-print flex items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-[var(--border)] pb-2" role="tablist">
+      <button data-tab="workbench" class="tab-btn text-xs font-medium px-3 py-1.5 rounded-md transition cursor-pointer bg-[var(--primary)] text-[var(--primary-foreground)]">
+        1. FAI / PPAP Workbench
+      </button>
+      <button data-tab="passport" class="tab-btn text-xs font-medium px-3 py-1.5 rounded-md transition cursor-pointer text-[var(--muted-foreground)] hover:bg-[var(--secondary)]">
+        2. Verified Quality Passport
+      </button>
+      <button data-tab="rockets" class="tab-btn text-xs font-medium px-3 py-1.5 rounded-md transition cursor-pointer text-[var(--muted-foreground)] hover:bg-[var(--secondary)]">
+        3. ROCKETS QA Agents
+      </button>
+      <button data-tab="mcp" class="tab-btn text-xs font-medium px-3 py-1.5 rounded-md transition cursor-pointer text-[var(--muted-foreground)] hover:bg-[var(--secondary)]">
+        4. MCP Hardware Bridge (Phase 2)
+      </button>
+    </nav>
+
+    <!-- TAB 1: WORKBENCH -->
+    <section id="tab-workbench" class="tab-panel space-y-5 fade-in">
+      <!-- Job Metadata + Upload Strip -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">Part &amp; Lot Header (AS9102 Form 1 / Form 2)</h2>
+            <span id="jobStandardBadge" class="text-xs font-mono px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)]">AS9102 Rev C</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div>
+              <span class="block text-[var(--muted-foreground)]">Part Number / Rev</span>
+              <span id="metaPartNo" class="font-mono font-medium text-[var(--foreground)]">SPX-4410-B / Rev C</span>
+            </div>
+            <div>
+              <span class="block text-[var(--muted-foreground)]">OEM Customer</span>
+              <span id="metaOem" class="font-medium text-[var(--foreground)]">SpaceX Bastrop</span>
+            </div>
+            <div>
+              <span class="block text-[var(--muted-foreground)]">Supplier Shop</span>
+              <span id="metaSupplier" class="font-medium text-[var(--foreground)]">Lone Star Precision CNC</span>
+            </div>
+            <div>
+              <span class="block text-[var(--muted-foreground)]">Material &amp; Heat Lot</span>
+              <span id="metaMaterial" class="font-mono font-medium text-[var(--foreground)]">Ti-6Al-4V · HT-9921A</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- CSV Upload + Cross-Model Trigger -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-semibold text-[var(--foreground)]">Ingest Inspection Data</h2>
+              <span class="text-xs text-[var(--muted-foreground)] font-mono">CSV / CMM</span>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">
+              Upload a CSV (<code class="font-mono">balloon,feature,nominal,tol_plus,tol_minus,actual,method</code>) or run verification on the loaded job.
+            </p>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <label class="text-xs px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] cursor-pointer transition">
+              Upload CSV
+              <input id="csvUpload" type="file" accept=".csv" class="hidden" />
+            </label>
+            <button id="runVerifyBtn" class="flex-1 text-xs px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90 transition cursor-pointer">
+              Run Cross-Model Verification
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Cross-Model Verification Pipeline Banner -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">Cross-Model Verification Loop (AI-Checks-AI)</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Model A extracts drawing specs &amp; tolerances; Model B independently audits the visual PDF + MTC heat lot in a loop.</p>
+          </div>
+          <span id="verifyOverallBadge" class="text-xs font-mono px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)]">
+            READY TO AUDIT
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div id="stepExtract" class="p-3 rounded-md border border-[var(--border)] bg-[var(--background)] space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold text-[var(--foreground)]">1. Spec Extraction</span>
+              <span class="step-status font-mono text-[var(--muted-foreground)]">IDLE</span>
+            </div>
+            <p class="text-[var(--muted-foreground)]">Extractor parses GD&amp;T callouts, nominal dimensions, and CMM readings into AS9102 Form 3.</p>
+          </div>
+          <div id="stepAudit" class="p-3 rounded-md border border-[var(--border)] bg-[var(--background)] space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold text-[var(--foreground)]">2. Independent Multimodal Audit</span>
+              <span class="step-status font-mono text-[var(--muted-foreground)]">IDLE</span>
+            </div>
+            <p class="text-[var(--muted-foreground)]">Second model cross-checks ballooned PDF drawing, MTC heat-lot numbers, and tolerance bounds.</p>
+          </div>
+          <div id="stepResolve" class="p-3 rounded-md border border-[var(--border)] bg-[var(--background)] space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold text-[var(--foreground)]">3. Discrepancy &amp; NCR Gate</span>
+              <span class="step-status font-mono text-[var(--muted-foreground)]">IDLE</span>
+            </div>
+            <p class="text-[var(--muted-foreground)]">Flags out-of-spec features or cert mismatches before minting the OEM Quality Passport.</p>
+          </div>
+        </div>
+
+        <!-- Audit Log Output -->
+        <div id="auditLog" class="hidden text-xs font-mono p-3 rounded-md bg-[var(--background)] border border-[var(--border)] space-y-1 text-[var(--muted-foreground)]"></div>
+      </div>
+
+      <!-- KPI Summary Strip -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3">
+          <span class="text-xs text-[var(--muted-foreground)]">Total Characteristics</span>
+          <div id="kpiTotal" class="text-xl font-semibold tabular-nums mt-0.5">0</div>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3">
+          <span class="text-xs text-[var(--muted-foreground)]">Passing Specs</span>
+          <div id="kpiPass" class="text-xl font-semibold tabular-nums mt-0.5 text-[var(--success)]">0</div>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3">
+          <span class="text-xs text-[var(--muted-foreground)]">Out-of-Spec / Review</span>
+          <div id="kpiFail" class="text-xl font-semibold tabular-nums mt-0.5 text-[var(--error)]">0</div>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3">
+          <span class="text-xs text-[var(--muted-foreground)]">Passport Readiness</span>
+          <div id="kpiStatus" class="text-sm font-semibold mt-1.5 font-mono">PENDING</div>
+        </div>
+      </div>
+
+      <!-- AS9102 Form 3 Table -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg overflow-hidden">
+        <div class="px-4 py-3 border-b border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">AS9102 Form 3 — Characteristic Accountability</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Edit any <span class="font-mono">Actual</span> value inline to simulate re-machining / re-inspection and watch pass/fail &amp; passport status update live.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="addCharBtn" class="no-print text-xs px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] cursor-pointer">
+              + Add Characteristic
+            </button>
+            <button id="mintPassportBtn" class="no-print text-xs px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90 cursor-pointer">
+              Mint Verified Quality Passport →
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)]">
+                <th class="py-2.5 px-3 font-medium">Balloon</th>
+                <th class="py-2.5 px-3 font-medium">Feature / Callout</th>
+                <th class="py-2.5 px-3 font-medium">Class</th>
+                <th class="py-2.5 px-3 font-medium">Nominal &amp; Tol</th>
+                <th class="py-2.5 px-3 font-medium">Actual (Editable)</th>
+                <th class="py-2.5 px-3 font-medium">Deviation</th>
+                <th class="py-2.5 px-3 font-medium">Method</th>
+                <th class="py-2.5 px-3 font-medium">Cross-Model Check</th>
+                <th class="py-2.5 px-3 font-medium">Result</th>
+              </tr>
+            </thead>
+            <tbody id="charTableBody" class="divide-y divide-[var(--border)]"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: VERIFIED QUALITY PASSPORT -->
+    <section id="tab-passport" class="tab-panel hidden space-y-5 fade-in">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-5 space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-[var(--border)]">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span id="passportBadge" class="text-xs font-mono font-semibold px-2.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)]">VERIFIED PASSPORT</span>
+              <span id="passportIdText" class="text-xs font-mono text-[var(--muted-foreground)]">SP-2026-ATX-8841</span>
+            </div>
+            <h2 id="passportTitle" class="text-base sm:text-lg font-semibold text-[var(--foreground)]">SpaceX Bastrop — Ti-6Al-4V Thruster Mount Bracket</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">
+              Tamper-evident lot traceability &amp; inspection passport. Share this URL directly with OEM Supplier Quality Engineers (SQEs).
+            </p>
+          </div>
+          <div class="no-print flex items-center gap-2 shrink-0 flex-wrap">
+            <button id="copyLinkBtn" class="text-xs px-3 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] cursor-pointer">
+              Copy OEM Link
+            </button>
+            <button id="verifyHashBtn" class="text-xs px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90 cursor-pointer">
+              Verify SHA-256 Integrity
+            </button>
+          </div>
+        </div>
+
+        <!-- Shareable Link + Cryptographic Hash -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div class="p-3 rounded-md bg-[var(--background)] border border-[var(--border)] space-y-1">
+            <span class="text-[var(--muted-foreground)]">OEM Shareable URL</span>
+            <div id="passportUrl" class="font-mono text-[var(--link)] break-all">https://specpass.io/p/SP-2026-ATX-8841</div>
+          </div>
+          <div class="p-3 rounded-md bg-[var(--background)] border border-[var(--border)] space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="text-[var(--muted-foreground)]">Cryptographic Pack Digest (SHA-256)</span>
+              <span id="hashCheckResult" class="font-mono text-[var(--success)]"></span>
+            </div>
+            <div id="passportHash" class="font-mono text-[var(--foreground)] break-all">Computing…</div>
+          </div>
+        </div>
+
+        <!-- Traceability Chain -->
+        <div class="space-y-2">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Verified Traceability Chain</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div class="p-3 rounded-md bg-[var(--background)] border border-[var(--border)] space-y-1">
+              <div class="font-semibold text-[var(--foreground)]">1. Raw Material Mill Cert (MTC)</div>
+              <div id="traceMtc" class="font-mono text-[var(--muted-foreground)]">Heat Lot HT-9921A · Melt: USA</div>
+              <div class="text-[var(--success)] font-mono">✓ Verified against PO &amp; Chem Spec</div>
+            </div>
+            <div class="p-3 rounded-md bg-[var(--background)] border border-[var(--border)] space-y-1">
+              <div class="font-semibold text-[var(--foreground)]">2. Dimensional Inspection (Form 3)</div>
+              <div id="traceDim" class="font-mono text-[var(--muted-foreground)]">0/0 Characteristics Passing</div>
+              <div id="traceDimStatus" class="font-mono text-[var(--success)]">✓ Cross-Model Audited</div>
+            </div>
+            <div class="p-3 rounded-md bg-[var(--background)] border border-[var(--border)] space-y-1">
+              <div class="font-semibold text-[var(--foreground)]">3. Compliance &amp; Carbon Origin</div>
+              <div id="traceComp" class="font-mono text-[var(--muted-foreground)]">AS9100D · ITAR Compliant · Scope 3 Logged</div>
+              <div class="text-[var(--success)] font-mono">✓ Ready for OEM Receiving</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Passport Summary Table -->
+        <div class="overflow-x-auto border border-[var(--border)] rounded-md">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)]">
+                <th class="py-2 px-3 font-medium">Balloon</th>
+                <th class="py-2 px-3 font-medium">Feature</th>
+                <th class="py-2 px-3 font-medium">Spec Range</th>
+                <th class="py-2 px-3 font-medium">Measured</th>
+                <th class="py-2 px-3 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody id="passportTableBody" class="divide-y divide-[var(--border)]"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: ROCKETS QA AGENTS -->
+    <section id="tab-rockets" class="tab-panel hidden space-y-5 fade-in">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold text-[var(--foreground)]">Persistent QA Agents — ROCKETS Framework</h2>
+          <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+            Instead of one-off prompts, each agent owns an ongoing quality <strong>R</strong>esponsibility with <strong>O</strong>perations/scope, <strong>C</strong>adence, <strong>K</strong>ey results, <strong>E</strong>ngagement rules, <strong>T</strong>erm, and <strong>S</strong>tatus.
+          </p>
+        </div>
+        <button id="addAgentToggleBtn" class="text-xs px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90 cursor-pointer shrink-0">
+          + New Responsibility
+        </button>
+      </div>
+
+      <!-- New Agent Form (hidden by default) -->
+      <form id="newAgentForm" class="hidden bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        <div>
+          <label class="block text-[var(--muted-foreground)] mb-1">Responsibility (R)</label>
+          <input id="inpResp" required placeholder="e.g. Track EU CBAM emissions from Tier-3 mills" class="w-full px-2.5 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]" />
+        </div>
+        <div>
+          <label class="block text-[var(--muted-foreground)] mb-1">Operations / Scope (O)</label>
+          <input id="inpOps" required placeholder="e.g. Parse monthly power bills & mill MTCs" class="w-full px-2.5 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]" />
+        </div>
+        <div>
+          <label class="block text-[var(--muted-foreground)] mb-1">Cadence &amp; Trigger (C)</label>
+          <input id="inpCadence" required placeholder="e.g. Daily 08:00 CT + on PO receipt" class="w-full px-2.5 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]" />
+        </div>
+        <div>
+          <label class="block text-[var(--muted-foreground)] mb-1">Key Result (K)</label>
+          <input id="inpKr" required placeholder="e.g. 100% of shipments have verified cert" class="w-full px-2.5 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]" />
+        </div>
+        <div>
+          <label class="block text-[var(--muted-foreground)] mb-1">Engagement Rule (E)</label>
+          <input id="inpEng" required placeholder="e.g. Ping Quality Mgr on Slack only on fail" class="w-full px-2.5 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]" />
+        </div>
+        <div class="flex items-end gap-2">
+          <button type="submit" class="px-3 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer">Save Agent</button>
+          <button type="button" id="cancelAgentBtn" class="px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] cursor-pointer">Cancel</button>
+        </div>
+      </form>
+
+      <!-- Agents Grid -->
+      <div id="rocketsList" class="grid grid-cols-1 lg:grid-cols-3 gap-4"></div>
+
+      <!-- Escalation Feed -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-2">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Live Agent Escalation Feed (Quiet Unless Action Needed)</h3>
+        <div id="agentFeed" class="space-y-2 text-xs font-mono"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: MCP HARDWARE BRIDGE -->
+    <section id="tab-mcp" class="tab-panel hidden space-y-5 fade-in">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold text-[var(--foreground)]">Phase 2: Signed MCP Hardware Bridge (Shop-Floor Telemetry)</h2>
+          <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+            Plug a \$200 edge box into legacy CMMs, CNCs, and digital gauges to expose a signed local MCP server—zero Excel copy-pasting into AS9102 forms.
+          </p>
+        </div>
+        <button id="simCmmBtn" class="text-xs px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90 cursor-pointer shrink-0">
+          Simulate Live CMM Probe Capture
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-[var(--foreground)]">Zeiss Contura CMM #1</span>
+            <span class="font-mono text-[var(--success)]">● CONNECTED</span>
+          </div>
+          <div class="font-mono text-[var(--muted-foreground)]">mcp://atx-shop-01.local:7441/cmm</div>
+          <p class="text-[var(--muted-foreground)]">Streams Calypso inspection outputs via signed Ed25519 tokens directly into Form 3 rows.</p>
+          <div class="pt-1 font-mono text-[var(--muted-foreground)]">Tools exposed: <code class="text-[var(--foreground)]">read_probe_batch</code>, <code class="text-[var(--foreground)]">get_calibration_cert</code></div>
+        </div>
+
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-[var(--foreground)]">Haas VF-4SS 5-Axis CNC</span>
+            <span class="font-mono text-[var(--success)]">● CONNECTED</span>
+          </div>
+          <div class="font-mono text-[var(--muted-foreground)]">mcp://atx-shop-01.local:7442/cnc</div>
+          <p class="text-[var(--muted-foreground)]">Reads MTConnect / RS-232 spindle load, tool wear offsets, and cycle counts for lot traceability.</p>
+          <div class="pt-1 font-mono text-[var(--muted-foreground)]">Tools exposed: <code class="text-[var(--foreground)]">get_lot_telemetry</code>, <code class="text-[var(--foreground)]">flag_tool_wear</code></div>
+        </div>
+
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-[var(--foreground)]">Mitutoyo Wireless Calipers</span>
+            <span class="font-mono text-[var(--warning)]">● STANDBY</span>
+          </div>
+          <div class="font-mono text-[var(--muted-foreground)]">mcp://atx-shop-01.local:7443/gauge</div>
+          <p class="text-[var(--muted-foreground)]">Captures operator press-to-send readings on the floor without touching a spreadsheet.</p>
+          <div class="pt-1 font-mono text-[var(--muted-foreground)]">Tools exposed: <code class="text-[var(--foreground)]">capture_gauge_reading</code></div>
+        </div>
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-2">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Signed MCP Event Stream</h3>
+          <span class="text-xs font-mono text-[var(--muted-foreground)]">Key: ed25519:atx_shop_01_pub</span>
+        </div>
+        <div id="mcpStream" class="font-mono text-xs space-y-1.5 text-[var(--muted-foreground)]">
+          <div>[06:30:12 CT] <span class="text-[var(--success)]">SIG_OK</span> mcp://cmm → calibration_valid=true (exp 2027-06-15)</div>
+          <div>[06:31:04 CT] <span class="text-[var(--success)]">SIG_OK</span> mcp://cnc → lot_id=LOT-26-4410 spindle_drift=0.0002in (nominal)</div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const SAMPLES = {
+      aerospace: {
+        id: 'SP-2026-ATX-8841',
+        standard: 'AS9102 Rev C',
+        partNo: 'SPX-4410-B / Rev C',
+        partName: 'Ti-6Al-4V Thruster Mount Bracket',
+        oem: 'SpaceX Bastrop',
+        supplier: 'Lone Star Precision CNC (Austin, TX)',
+        material: 'Ti-6Al-4V · HT-9921A',
+        mtcNote: 'Heat Lot HT-9921A · Melt: USA · AMS 4911',
+        complianceNote: 'AS9100D · ITAR Registered · Full Lot Traceability',
+        chars: [
+          { balloon: 'B-01', feature: 'Primary Mounting Bore Ø', cls: 'Critical', nominal: 1.2500, tolPlus: 0.0010, tolMinus: 0.0010, unit: 'in', actual: 1.2504, method: 'Zeiss CMM', audited: false },
+          { balloon: 'B-02', feature: 'Flange Flatness (GD&T)', cls: 'Critical', nominal: 0.0000, tolPlus: 0.0020, tolMinus: 0.0000, unit: 'in', actual: 0.0014, method: 'Zeiss CMM', audited: false },
+          { balloon: 'B-03', feature: 'Bolt Circle Position Ø', cls: 'Major', nominal: 3.5000, tolPlus: 0.0030, tolMinus: 0.0030, unit: 'in', actual: 3.5042, method: 'Zeiss CMM', audited: false },
+          { balloon: 'B-04', feature: 'Overall Base Thickness', cls: 'Major', nominal: 0.7500, tolPlus: 0.0050, tolMinus: 0.0050, unit: 'in', actual: 0.7491, method: 'Micrometer', audited: false },
+          { balloon: 'B-05', feature: 'Mating Surface Finish (Ra)', cls: 'Major', nominal: 32.0, tolPlus: 0.0, tolMinus: 32.0, unit: 'µin', actual: 26.5, method: 'Profilometer', audited: false },
+          { balloon: 'B-06', feature: 'Thread Pitch Ø (3/8-24 UNF)', cls: 'Minor', nominal: 0.3479, tolPlus: 0.0025, tolMinus: 0.0000, unit: 'in', actual: 0.3490, method: 'Thread Gauge', audited: false }
+        ]
+      },
+      ev: {
+        id: 'SP-2026-ATX-9104',
+        standard: 'AIAG PPAP Level 3',
+        partNo: 'TSL-4680-CM / Rev F',
+        partName: '4680 Battery Cooling Manifold',
+        oem: 'Tesla Giga Texas',
+        supplier: 'Brazos Die & Machined Works (Round Rock, TX)',
+        material: 'Al 6061-T6 · HT-4402K',
+        mtcNote: 'Heat Lot HT-4402K · Verified Mill Cert + CBAM 1.42 tCO2e/t',
+        complianceNote: 'IATF 16949 · IMDS Submitted · EU Battery Passport Ready',
+        chars: [
+          { balloon: 'P-01', feature: 'Coolant Port Bore Ø', cls: 'Critical', nominal: 18.000, tolPlus: 0.025, tolMinus: 0.025, unit: 'mm', actual: 18.012, method: 'CMM', audited: false },
+          { balloon: 'P-02', feature: 'O-Ring Groove Depth', cls: 'Critical', nominal: 2.400, tolPlus: 0.050, tolMinus: 0.050, unit: 'mm', actual: 2.468, method: 'Optical CMM', audited: false },
+          { balloon: 'P-03', feature: 'Manifold Length', cls: 'Major', nominal: 312.00, tolPlus: 0.15, tolMinus: 0.15, unit: 'mm', actual: 312.06, method: 'CMM', audited: false },
+          { balloon: 'P-04', feature: 'Helium Leak Rate', cls: 'Critical', nominal: 0.000, tolPlus: 0.010, tolMinus: 0.000, unit: 'sccm', actual: 0.004, method: 'Helium Tester', audited: false }
+        ]
+      },
+      semi: {
+        id: 'SP-2026-ATX-7720',
+        standard: 'SEMI / Cleanroom CoC',
+        partNo: 'SAM-WCB-300 / Rev A',
+        partName: '300mm Wafer Chuck Baseplate',
+        oem: 'Samsung Taylor Fab',
+        supplier: 'Hill Country Precision (Pflugerville, TX)',
+        material: '316L VIM-VAR · HT-1180S',
+        mtcNote: 'Heat Lot HT-1180S · Ultra-Low Outgassing Cert Verified',
+        complianceNote: 'ISO 9001 · Cleanroom Class 100 Bagged · RoHS/REACH',
+        chars: [
+          { balloon: 'S-01', feature: 'Top Surface Flatness', cls: 'Critical', nominal: 0.000, tolPlus: 0.005, tolMinus: 0.000, unit: 'mm', actual: 0.003, method: 'Interferometer', audited: false },
+          { balloon: 'S-02', feature: 'Vacuum Channel Width', cls: 'Major', nominal: 4.000, tolPlus: 0.020, tolMinus: 0.020, unit: 'mm', actual: 4.008, method: 'Vision CMM', audited: false },
+          { balloon: 'S-03', feature: 'Outer Diameter', cls: 'Major', nominal: 300.000, tolPlus: 0.030, tolMinus: 0.030, unit: 'mm', actual: 299.991, method: 'CMM', audited: false }
+        ]
+      }
+    };
+
+    let currentJob = JSON.parse(JSON.stringify(SAMPLES.aerospace));
+
+    const rocketsAgents = [
+      {
+        id: 'ag-1',
+        name: 'AS9102 Pre-Ship Auditor',
+        responsibility: 'Verify every outgoing FAI/PPAP packet before shipping dock release',
+        ops: 'Ingest CMM CSV + PDF drawing + MTC; run cross-model audit loop',
+        cadence: 'Trigger on file drop or MCP CMM batch completion',
+        kr: '0 rejected shipments at OEM incoming inspection',
+        engagement: 'Silent on 100% pass; immediate Slack/WhatsApp alert on out-of-spec',
+        term: 'Ongoing',
+        active: true
+      },
+      {
+        id: 'ag-2',
+        name: 'Supplier MTC & Cert Watchdog',
+        responsibility: 'Keep all raw material heat-lot certs and ISO/AS9100 certs current',
+        ops: 'Scan supplier email inbox & ERP POs; match heat lots to active jobs',
+        cadence: 'Hourly check · 30-day cert expiration radar',
+        kr: '100% lot traceability prior to machining start',
+        engagement: 'Auto-email mill for missing MTC; escalate only if overdue > 24h',
+        term: 'Ongoing',
+        active: true
+      },
+      {
+        id: 'ag-3',
+        name: 'Cross-Border CBAM & Origin Agent',
+        responsibility: 'Compile verified embedded carbon & country-of-origin packs for EU/US OEMs',
+        ops: 'Extract utility bills + Tier-2 steel/Al mill emission factors into EU CBAM XML',
+        cadence: 'Monthly close + per export container',
+        kr: '100% audit-ready CBAM declarations before Feb 2027 certificate phase',
+        engagement: 'Flag missing supplier emission factors 10 days before port cutoff',
+        term: 'Ongoing',
+        active: true
+      }
+    ];
+
+    const agentFeedItems = [
+      '[06:15 CT] AS9102 Pre-Ship Auditor → Flagged B-03 (+0.0042 in vs ±0.0030 tol) on SPX-4410-B. Hold placed on dock release.',
+      '[05:40 CT] Supplier MTC Watchdog → Matched Heat Lot HT-9921A (AMS 4911) to PO #44102. No action required.'
+    ];
+
+    function checkPass(c) {
+      const min = c.nominal - c.tolMinus;
+      const max = c.nominal + c.tolPlus;
+      return c.actual >= min - 1e-9 && c.actual <= max + 1e-9;
+    }
+
+    async function computeSha256(str) {
+      const buf = new TextEncoder().encode(str);
+      const hashBuf = await crypto.subtle.digest('SHA-256', buf);
+      return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function renderJob() {
+      document.getElementById('jobStandardBadge').textContent = currentJob.standard;
+      document.getElementById('metaPartNo').textContent = currentJob.partNo;
+      document.getElementById('metaOem').textContent = currentJob.oem;
+      document.getElementById('metaSupplier').textContent = currentJob.supplier;
+      document.getElementById('metaMaterial').textContent = currentJob.material;
+
+      const tbody = document.getElementById('charTableBody');
+      tbody.innerHTML = '';
+
+      let passCount = 0;
+      let failCount = 0;
+
+      currentJob.chars.forEach((c, idx) => {
+        const passed = checkPass(c);
+        if (passed) passCount++; else failCount++;
+        const dev = c.actual - c.nominal;
+        const devStr = (dev >= 0 ? '+' : '') + dev.toFixed(4) + ' ' + c.unit;
+        const tolStr = c.tolPlus === c.tolMinus
+          ? `${c.nominal.toFixed(4)} ±${c.tolPlus.toFixed(4)} ${c.unit}`
+          : `${c.nominal.toFixed(4)} +${c.tolPlus.toFixed(4)}/-${c.tolMinus.toFixed(4)} ${c.unit}`;
+
+        const tr = document.createElement('tr');
+        tr.className = passed ? 'hover:bg-[var(--background)]' : 'bg-[var(--background)]';
+        tr.innerHTML = `
+          <td class="py-2.5 px-3 font-mono font-semibold text-[var(--foreground)]">${c.balloon}</td>
+          <td class="py-2.5 px-3 text-[var(--foreground)]">${c.feature}</td>
+          <td class="py-2.5 px-3"><span class="px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)]">${c.cls}</span></td>
+          <td class="py-2.5 px-3 font-mono tabular-nums text-[var(--muted-foreground)]">${tolStr}</td>
+          <td class="py-2.5 px-3">
+            <input type="number" step="0.0001" value="${c.actual}" data-idx="${idx}"
+              class="actual-input w-24 px-2 py-1 rounded font-mono tabular-nums bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none" />
+          </td>
+          <td class="py-2.5 px-3 font-mono tabular-nums ${passed ? 'text-[var(--muted-foreground)]' : 'text-[var(--error)] font-semibold'}">${devStr}</td>
+          <td class="py-2.5 px-3 text-[var(--muted-foreground)]">${c.method}</td>
+          <td class="py-2.5 px-3 font-mono ${c.audited ? (passed ? 'text-[var(--success)]' : 'text-[var(--warning)]') : 'text-[var(--muted-foreground)]'}">
+            ${c.audited ? (passed ? '✓ 2/2 Models Agree' : '⚠ Discrepancy Flagged') : 'Pending Audit'}
+          </td>
+          <td class="py-2.5 px-3">
+            <span class="font-mono font-semibold px-2 py-0.5 rounded ${passed ? 'text-[var(--success)] bg-[var(--secondary)]' : 'text-[var(--error)] bg-[var(--secondary)]'}">
+              ${passed ? 'PASS' : 'OUT OF SPEC'}
+            </span>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      document.querySelectorAll('.actual-input').forEach(inp => {
+        inp.addEventListener('change', (e) => {
+          const idx = parseInt(e.target.dataset.idx, 10);
+          const val = parseFloat(e.target.value);
+          if (!isNaN(val)) {
+            currentJob.chars[idx].actual = val;
+            renderJob();
+            renderPassport();
+          }
+        });
+      });
+
+      document.getElementById('kpiTotal').textContent = currentJob.chars.length;
+      document.getElementById('kpiPass').textContent = passCount;
+      document.getElementById('kpiFail').textContent = failCount;
+      const kpiStatus = document.getElementById('kpiStatus');
+      if (failCount === 0 && currentJob.chars.length > 0) {
+        kpiStatus.textContent = 'READY TO MINT';
+        kpiStatus.className = 'text-sm font-semibold mt-1.5 font-mono text-[var(--success)]';
+      } else {
+        kpiStatus.textContent = `${failCount} NCR BLOCKER${failCount > 1 ? 'S' : ''}`;
+        kpiStatus.className = 'text-sm font-semibold mt-1.5 font-mono text-[var(--error)]';
+      }
+    }
+
+    async function renderPassport() {
+      const passCount = currentJob.chars.filter(checkPass).length;
+      const total = currentJob.chars.length;
+      const allPass = passCount === total && total > 0;
+
+      document.getElementById('passportIdText').textContent = currentJob.id;
+      document.getElementById('passportTitle').textContent = `${currentJob.oem} — ${currentJob.partName} (${currentJob.partNo})`;
+      document.getElementById('passportUrl').textContent = `https://specpass.io/p/${currentJob.id}`;
+      document.getElementById('traceMtc').textContent = currentJob.mtcNote;
+      document.getElementById('traceDim').textContent = `${passCount}/${total} Characteristics Within Spec`;
+      document.getElementById('traceComp').textContent = currentJob.complianceNote;
+
+      const badge = document.getElementById('passportBadge');
+      const dimStatus = document.getElementById('traceDimStatus');
+      if (allPass) {
+        badge.textContent = '✓ VERIFIED CONFORMING PASSPORT';
+        badge.className = 'text-xs font-mono font-semibold px-2.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--success)]';
+        dimStatus.textContent = '✓ 100% Conforming · Cross-Model Verified';
+        dimStatus.className = 'font-mono text-[var(--success)]';
+      } else {
+        badge.textContent = '⚠ HOLD — NON-CONFORMANCE OPEN';
+        badge.className = 'text-xs font-mono font-semibold px-2.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--error)]';
+        dimStatus.textContent = `✗ ${total - passCount} Out-of-Spec Feature(s) — Fix in Workbench`;
+        dimStatus.className = 'font-mono text-[var(--error)]';
+      }
+
+      const tbody = document.getElementById('passportTableBody');
+      tbody.innerHTML = '';
+      currentJob.chars.forEach(c => {
+        const passed = checkPass(c);
+        const min = (c.nominal - c.tolMinus).toFixed(4);
+        const max = (c.nominal + c.tolPlus).toFixed(4);
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="py-2 px-3 font-mono font-medium">${c.balloon}</td>
+          <td class="py-2 px-3">${c.feature}</td>
+          <td class="py-2 px-3 font-mono tabular-nums text-[var(--muted-foreground)]">${min} – ${max} ${c.unit}</td>
+          <td class="py-2 px-3 font-mono tabular-nums font-medium">${c.actual.toFixed(4)} ${c.unit}</td>
+          <td class="py-2 px-3 font-mono font-semibold ${passed ? 'text-[var(--success)]' : 'text-[var(--error)]'}">${passed ? 'PASS' : 'FAIL'}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      const digest = await computeSha256(JSON.stringify(currentJob));
+      document.getElementById('passportHash').textContent = digest;
+      document.getElementById('hashCheckResult').textContent = '';
+    }
+
+    function renderRockets() {
+      const list = document.getElementById('rocketsList');
+      list.innerHTML = '';
+      rocketsAgents.forEach((ag, idx) => {
+        const card = document.createElement('div');
+        card.className = 'bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 flex flex-col justify-between gap-3 text-xs';
+        card.innerHTML = `
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-sm text-[var(--foreground)]">${ag.name}</span>
+              <button data-toggle="${idx}" class="toggle-agent-btn font-mono px-2 py-0.5 rounded border border-[var(--border)] cursor-pointer ${ag.active ? 'text-[var(--success)] bg-[var(--background)]' : 'text-[var(--muted-foreground)] bg-[var(--background)]'}">
+                ${ag.active ? '● ON' : '○ OFF'}
+              </button>
+            </div>
+            <div class="space-y-1 text-[var(--muted-foreground)]">
+              <div><strong class="text-[var(--foreground)]">R:</strong> ${ag.responsibility}</div>
+              <div><strong class="text-[var(--foreground)]">O:</strong> ${ag.ops}</div>
+              <div><strong class="text-[var(--foreground)]">C:</strong> ${ag.cadence}</div>
+              <div><strong class="text-[var(--foreground)]">K:</strong> ${ag.kr}</div>
+              <div><strong class="text-[var(--foreground)]">E:</strong> ${ag.engagement}</div>
+              <div><strong class="text-[var(--foreground)]">T:</strong> ${ag.term}</div>
+            </div>
+          </div>
+          <button data-run="${idx}" class="run-agent-btn w-full py-1.5 rounded border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[var(--foreground)] font-medium cursor-pointer transition">
+            Simulate Trigger Run
+          </button>
+        `;
+        list.appendChild(card);
+      });
+
+      document.querySelectorAll('.toggle-agent-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const i = parseInt(e.target.dataset.toggle, 10);
+          rocketsAgents[i].active = !rocketsAgents[i].active;
+          renderRockets();
+        });
+      });
+
+      document.querySelectorAll('.run-agent-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const i = parseInt(e.target.dataset.run, 10);
+          const ag = rocketsAgents[i];
+          const now = new Date().toTimeString().slice(0, 8);
+          const fails = currentJob.chars.filter(c => !checkPass(c));
+          const msg = fails.length > 0
+            ? `[${now} CT] ${ag.name} → ESCALATION: ${fails.length} out-of-spec characteristic(s) (${fails.map(f => f.balloon).join(', ')}) on ${currentJob.partNo}. Pinging Quality Manager.`
+            : `[${now} CT] ${ag.name} → Checked ${currentJob.partNo}: 100% conforming. Staying quiet per Engagement rule.`;
+          agentFeedItems.unshift(msg);
+          renderAgentFeed();
+        });
+      });
+
+      renderAgentFeed();
+    }
+
+    function renderAgentFeed() {
+      const feed = document.getElementById('agentFeed');
+      feed.innerHTML = agentFeedItems.map(item => `<div class="p-2 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]">${item}</div>`).join('');
+    }
+
+    // Tab switching
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        const active = b.dataset.tab === tabName;
+        b.className = active
+          ? 'tab-btn text-xs font-medium px-3 py-1.5 rounded-md transition cursor-pointer bg-[var(--primary)] text-[var(--primary-foreground)]'
+          : 'tab-btn text-xs font-medium px-3 py-1.5 rounded-md transition cursor-pointer text-[var(--muted-foreground)] hover:bg-[var(--secondary)]';
+      });
+      if (tabName === 'passport') renderPassport();
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // Sample Switcher
+    document.getElementById('sampleSelect').addEventListener('change', (e) => {
+      currentJob = JSON.parse(JSON.stringify(SAMPLES[e.target.value]));
+      document.getElementById('auditLog').classList.add('hidden');
+      document.getElementById('verifyOverallBadge').textContent = 'READY TO AUDIT';
+      ['stepExtract', 'stepAudit', 'stepResolve'].forEach(id => {
+        document.querySelector(`#${id} .step-status`).textContent = 'IDLE';
+      });
+      renderJob();
+      renderPassport();
+    });
+
+    // Cross-Model Verification Loop Simulation
+    document.getElementById('runVerifyBtn').addEventListener('click', async () => {
+      const log = document.getElementById('auditLog');
+      const badge = document.getElementById('verifyOverallBadge');
+      log.classList.remove('hidden');
+      log.innerHTML = '';
+
+      const setStep = (id, text, colorVar) => {
+        const el = document.querySelector(`#${id} .step-status`);
+        el.textContent = text;
+        el.style.color = colorVar ? `var(${colorVar})` : '';
+      };
+
+      const appendLog = (msg) => {
+        const div = document.createElement('div');
+        div.textContent = msg;
+        log.appendChild(div);
+      };
+
+      badge.textContent = 'RUNNING LOOP...';
+      setStep('stepExtract', 'RUNNING', '--warning');
+      appendLog(`[Model A · Extractor] Parsing ${currentJob.partNo} (${currentJob.chars.length} ballooned callouts + CMM table)...`);
+      await new Promise(r => setTimeout(r, 450));
+      setStep('stepExtract', 'DONE ✓', '--success');
+
+      setStep('stepAudit', 'RUNNING', '--warning');
+      appendLog(`[Model B · Multimodal Auditor] Cross-checking drawing tolerances & MTC ${currentJob.material}...`);
+      await new Promise(r => setTimeout(r, 550));
+
+      currentJob.chars.forEach(c => { c.audited = true; });
+      const fails = currentJob.chars.filter(c => !checkPass(c));
+      setStep('stepAudit', 'DONE ✓', '--success');
+
+      setStep('stepResolve', 'RUNNING', '--warning');
+      await new Promise(r => setTimeout(r, 350));
+
+      if (fails.length === 0) {
+        setStep('stepResolve', 'CLEAR ✓', '--success');
+        badge.textContent = '✓ 2/2 MODELS VERIFIED';
+        appendLog(`[Resolution Gate] 0 discrepancies found across ${currentJob.chars.length} characteristics. Ready to mint Quality Passport.`);
+      } else {
+        setStep('stepResolve', `${fails.length} FLAGGED`, '--error');
+        badge.textContent = `⚠ ${fails.length} OUT OF SPEC`;
+        fails.forEach(f => {
+          const dev = (f.actual - f.nominal).toFixed(4);
+          appendLog(`[Resolution Gate] ⚠ ${f.balloon} (${f.feature}): measured ${f.actual} ${f.unit} (dev ${dev}) exceeds tolerance. Edit Actual after re-work to clear.`);
+        });
+      }
+
+      renderJob();
+      renderPassport();
+    });
+
+    // CSV Upload (real browser CSV parser)
+    document.getElementById('csvUpload').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const lines = ev.target.result.trim().split(/\r?\n/);
+        const parsed = [];
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].split(',').map(s => s.trim());
+          if (cols.length >= 6) {
+            parsed.push({
+              balloon: cols[0] || `B-0${i}`,
+              feature: cols[1] || 'Imported Feature',
+              cls: 'Major',
+              nominal: parseFloat(cols[2]) || 0,
+              tolPlus: parseFloat(cols[3]) || 0.005,
+              tolMinus: parseFloat(cols[4]) || 0.005,
+              unit: 'in',
+              actual: parseFloat(cols[5]) || 0,
+              method: cols[6] || 'CMM CSV',
+              audited: false
+            });
+          }
+        }
+        if (parsed.length > 0) {
+          currentJob.chars = parsed;
+          currentJob.partName = file.name.replace(/\.csv$/i, '');
+          renderJob();
+          renderPassport();
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    // Add Characteristic button
+    document.getElementById('addCharBtn').addEventListener('click', () => {
+      const n = currentJob.chars.length + 1;
+      currentJob.chars.push({
+        balloon: `B-0${n}`,
+        feature: 'Custom Inspected Feature',
+        cls: 'Major',
+        nominal: 1.0000,
+        tolPlus: 0.0050,
+        tolMinus: 0.0050,
+        unit: 'in',
+        actual: 1.0012,
+        method: 'Caliper',
+        audited: false
+      });
+      renderJob();
+      renderPassport();
+    });
+
+    // Mint Passport button
+    document.getElementById('mintPassportBtn').addEventListener('click', () => switchTab('passport'));
+
+    // Copy OEM Link
+    document.getElementById('copyLinkBtn').addEventListener('click', () => {
+      const url = document.getElementById('passportUrl').textContent;
+      navigator.clipboard?.writeText(url);
+      const btn = document.getElementById('copyLinkBtn');
+      btn.textContent = 'Copied ✓';
+      setTimeout(() => btn.textContent = 'Copy OEM Link', 1500);
+    });
+
+    // Verify Hash Integrity
+    document.getElementById('verifyHashBtn').addEventListener('click', async () => {
+      const expected = document.getElementById('passportHash').textContent;
+      const actual = await computeSha256(JSON.stringify(currentJob));
+      const el = document.getElementById('hashCheckResult');
+      el.textContent = expected === actual ? '✓ HASH MATCH — UNMODIFIED' : '✗ TAMPERED';
+    });
+
+    // Export JSON
+    document.getElementById('exportJsonBtn').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(currentJob, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${currentJob.id}_AS9102.json`;
+      a.click();
+    });
+
+    // Print / PDF
+    document.getElementById('printBtn').addEventListener('click', () => window.print());
+
+    // ROCKETS Add Agent Form
+    document.getElementById('addAgentToggleBtn').addEventListener('click', () => {
+      document.getElementById('newAgentForm').classList.toggle('hidden');
+    });
+    document.getElementById('cancelAgentBtn').addEventListener('click', () => {
+      document.getElementById('newAgentForm').classList.add('hidden');
+    });
+    document.getElementById('newAgentForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      rocketsAgents.unshift({
+        id: 'ag-' + Date.now(),
+        name: document.getElementById('inpResp').value.slice(0, 32),
+        responsibility: document.getElementById('inpResp').value,
+        ops: document.getElementById('inpOps').value,
+        cadence: document.getElementById('inpCadence').value,
+        kr: document.getElementById('inpKr').value,
+        engagement: document.getElementById('inpEng').value,
+        term: 'Ongoing',
+        active: true
+      });
+      e.target.reset();
+      e.target.classList.add('hidden');
+      renderRockets();
+    });
+
+    // Simulate Live CMM Probe Capture (MCP Tab -> injects into Workbench Form 3!)
+    document.getElementById('simCmmBtn').addEventListener('click', () => {
+      const n = currentJob.chars.length + 1;
+      const actual = +(2.5000 + (Math.random() * 0.003 - 0.0015)).toFixed(4);
+      const newChar = {
+        balloon: `MCP-${n}`,
+        feature: 'CMM Live Probe Bore Ø',
+        cls: 'Critical',
+        nominal: 2.5000,
+        tolPlus: 0.0020,
+        tolMinus: 0.0020,
+        unit: 'in',
+        actual,
+        method: 'Zeiss CMM (MCP)',
+        audited: true
+      };
+      currentJob.chars.push(newChar);
+      const now = new Date().toTimeString().slice(0, 8);
+      const stream = document.getElementById('mcpStream');
+      const row = document.createElement('div');
+      row.innerHTML = `[${now} CT] <span class="text-[var(--success)]">SIG_OK</span> mcp://cmm → captured <strong>${newChar.balloon}</strong> actual=${actual}in → synced to AS9102 Form 3`;
+      stream.prepend(row);
+      renderJob();
+      renderPassport();
+    });
+
+    // Initial render
+    renderJob();
+    renderPassport();
+    renderRockets();
+  </script>
+</body>
+</html>
