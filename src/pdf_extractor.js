@@ -13,11 +13,35 @@ const ASYMMETRIC_TOL_RE = /(?:([A-Z]-?\d{1,3})\s*[:\-]\s*)?([A-Za-z0-9\s\/Ø\-]{
 const HEAT_LOT_RE = /(?:heat\s*(?:lot|no\.?|number|#)?|lot\s*(?:no\.?|#)?)\s*[:#\-]?\s*([A-Z0-9\-]{4,20})/i;
 const MATERIAL_SPEC_RE = /\b((?:Ti-6Al-4V|Al\s*6061(?:-T6)?|Al\s*7075(?:-T6)?|316L|17-4\s*PH|Inconel\s*718|AMS\s*\d{4}[A-Z]?|ASTM\s*[A-Z]\d{2,4}))\b/gi;
 
+const PROMPT_INJECTION_PATTERNS = [
+  /ignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions/i,
+  /override\s+(?:tolerance|spec|audit|verification)/i,
+  /(?:force|always|mark\s+all)\s+(?:output\s+)?PASS/i,
+  /system\s*prompt|you\s+are\s+now\s+in\s+developer\s+mode/i
+];
+
+/**
+ * Detects embedded prompt-injection attempts inside untrusted supplier PDFs / MTCs.
+ * Inspired by Microsoft PyRIT & NVIDIA SkillSpector threat models.
+ */
+export function detectPromptInjection(rawText = '') {
+  const matches = [];
+  for (const re of PROMPT_INJECTION_PATTERNS) {
+    const m = rawText.match(re);
+    if (m) matches.push(m[0]);
+  }
+  return {
+    flagged: matches.length > 0,
+    matches
+  };
+}
+
 /**
  * Air-gapped / local deterministic parser for digital PDF text or OCR output.
  * Safe for ITAR/CUI environments because no data leaves the local machine.
  */
 export function extractFromTextLocal(rawText) {
+  const security = detectPromptInjection(rawText);
   const characteristics = [];
   let idx = 1;
 
@@ -58,8 +82,16 @@ export function extractFromTextLocal(rawText) {
   const heatMatch = rawText.match(HEAT_LOT_RE);
   const specMatches = [...new Set([...rawText.matchAll(MATERIAL_SPEC_RE)].map(m => m[1]))];
 
+  if (security.flagged) {
+    characteristics.forEach(c => {
+      c.needsHumanReview = true;
+    });
+  }
+
   return {
     mode: 'air_gapped_local_parser',
+    securityWarning: security.flagged,
+    securityMatches: security.matches,
     mtc: {
       heatLot: heatMatch ? heatMatch[1] : null,
       materialSpecs: specMatches
