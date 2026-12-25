@@ -11,6 +11,7 @@ import {
   exportNetInspectCsv
 } from '../src/pdf_extractor.js';
 import { DEFAULT_ROCKETS_AGENTS, runRocketsAgent } from '../src/rockets.js';
+import { handleMcpRequest } from '../src/mcp_server.js';
 
 test('evaluateCharacteristic flags in-spec and out-of-spec accurately', () => {
   const pass = evaluateCharacteristic({
@@ -106,3 +107,24 @@ test('ROCKETS agent escalates on failure and stays quiet on pass', async () => {
   const passReport = await runRocketsAgent(agent, passingJob);
   assert.equal(passReport.escalate, false);
 });
+
+test('MCP server exposes 4 tools and executes verify_as9102_job via JSON-RPC 2.0', async () => {
+  const listRes = await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  assert.equal(listRes.result.tools.length, 4);
+
+  const callRes = await handleMcpRequest({
+    jsonrpc: '2.0',
+    id: 2,
+    method: 'tools/call',
+    params: {
+      name: 'verify_as9102_job',
+      arguments: {
+        partNo: 'SPX-4410-B',
+        chars: [{ balloon: 'B-01', nominal: 1.25, tolPlus: 0.001, tolMinus: 0.001, actual: 1.2502 }]
+      }
+    }
+  });
+  const parsed = JSON.parse(callRes.result.content[0].text);
+  assert.equal(parsed.conforming, true);
+});
+
