@@ -35,6 +35,18 @@ function sendJson(res, status, data) {
 }
 
 async function readBody(req) {
+  if (req.body !== undefined) {
+    if (typeof req.body === 'string') {
+      try {
+        return req.body ? JSON.parse(req.body) : {};
+      } catch {
+        const err = new Error('Invalid JSON body');
+        err.statusCode = 400;
+        throw err;
+      }
+    }
+    return req.body ?? {};
+  }
   let bytes = 0;
   const chunks = [];
   for await (const chunk of req) {
@@ -57,10 +69,10 @@ async function readBody(req) {
   }
 }
 
-export function createAppServer() {
+export function createRequestHandler() {
   const passports = new Map();
 
-  return http.createServer(async (req, res) => {
+  return async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
 
     if (req.method === 'OPTIONS') {
@@ -186,7 +198,11 @@ export function createAppServer() {
     } catch (err) {
       return sendJson(res, err.statusCode || 500, { error: err.message });
     }
-  });
+  };
+}
+
+export function createAppServer() {
+  return http.createServer(createRequestHandler());
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

@@ -179,3 +179,26 @@ test('MCP stdio server responds to initialize and tools/list over real stdin/std
   assert.equal(responses[0].result.serverInfo.name, 'specpass-mcp');
   assert.equal(responses[1].result.tools.length, 4);
 });
+
+test('Vercel serverless handler (api/index.js) handles pre-parsed req.body cleanly', async () => {
+  const { default: vercelHandler } = await import('../api/index.js');
+  let statusCode = 0;
+  let body = '';
+  const mockReq = {
+    method: 'POST',
+    url: '/api/verify',
+    body: {
+      partNo: 'SPX-4410-B',
+      chars: [{ balloon: 'B-01', nominal: 1.25, tolPlus: 0.001, tolMinus: 0.001, actual: 1.2502 }]
+    }
+  };
+  const mockRes = {
+    writeHead(code) { statusCode = code; },
+    end(chunk) { body += chunk; }
+  };
+  await vercelHandler(mockReq, mockRes);
+  assert.equal(statusCode, 200);
+  const parsed = JSON.parse(body);
+  assert.equal(parsed.conforming, true);
+});
+
