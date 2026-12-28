@@ -46,7 +46,7 @@ Because ITAR-controlled defense drawings cannot touch commercial cloud LLM APIs 
 >
 > Best,  
 > [Your Name]  
-> Austin, TX · [Phone] · `github.com/leronak47-collab/specpass`
+> Austin, TX · [Phone] · `specpass.io`
 
 ### B. In-Person Walk-In Script (Works 5x Better Than Email for Machine Shops)
 Walk in between **9:30 AM – 11:30 AM Tue–Thu** with your laptop open to `specpass_mvp.html`:
