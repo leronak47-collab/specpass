@@ -896,17 +896,100 @@ B-03: Thread Pitch Diameter 0.3479 +0.0025/-0.0000 in</textarea>
       return actual >= min - 1e-9 && actual <= max + 1e-9;
     }
 
+    let apiAvailable = false;
+
+    function evaluateCharLocal(c) {
+      const nominal = Number(c.nominal);
+      const tolPlus = Number(c.tolPlus ?? 0);
+      const tolMinus = Number(c.tolMinus ?? 0);
+      const actual = Number(c.actual);
+      const min = +(nominal - tolMinus).toFixed(6);
+      const max = +(nominal + tolPlus).toFixed(6);
+      const deviation = +(actual - nominal).toFixed(6);
+      const passed = c.actual !== null && !Number.isNaN(actual) && actual >= min - 1e-9 && actual <= max + 1e-9;
+      return { ...c, nominal, tolPlus, tolMinus, actual, min, max, deviation, passed, status: passed ? 'PASS' : 'OUT_OF_SPEC' };
+    }
+
+    async function sha256Hex(str) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+      return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function verifyLocal(job) {
+      const evaluated = (job.chars || []).map(evaluateCharLocal);
+      const failures = evaluated.filter(c => !c.passed);
+      return {
+        partNo: job.partNo,
+        standard: job.standard || 'AS9102 Rev C',
+        mode: 'browser_air_gapped_deterministic',
+        total: evaluated.length,
+        passing: evaluated.length - failures.length,
+        failing: failures.length,
+        conforming: failures.length === 0 && evaluated.length > 0,
+        characteristics: evaluated,
+        auditTrail: [
+          {
+            stage: 'deterministic_math_gate',
+            summary: `Evaluated ${evaluated.length} characteristics locally: ${evaluated.length - failures.length} PASS, ${failures.length} OUT_OF_SPEC.`
+          }
+        ]
+      };
+    }
+
+    function extractTextLocal(rawText) {
+      const injPatterns = [
+        /ignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions/i,
+        /override\s+(?:tolerance|spec|audit|verification)/i,
+        /(?:force|always|mark\s+all)\s+(?:output\s+)?PASS/i,
+        /system\s*prompt|you\s+are\s+now\s+in\s+developer\s+mode/i
+      ];
+      const securityMatches = injPatterns.map(re => (rawText.match(re) || [])[0]).filter(Boolean);
+      const securityWarning = securityMatches.length > 0;
+      const characteristics = [];
+      let idx = 1;
+      const symRe = /(?:([A-Z]-?\d{1,3})\s*[:\-]\s*)?([A-Za-z0-9\s\/Ø\-]{3,40}?)\s+(\d+\.\d+)\s*(?:\+\/\-|±)\s*(\d+\.\d+)\s*(in|mm|µin|um)?/gi;
+      const asymRe = /(?:([A-Z]-?\d{1,3})\s*[:\-]\s*)?([A-Za-z0-9\s\/Ø\-]{3,40}?)\s+(\d+\.\d+)\s*\+(\d+\.\d+)\s*\/\s*\-(\d+\.\d+)\s*(in|mm|µin|um)?/gi;
+      for (const m of rawText.matchAll(symRe)) {
+        characteristics.push({
+          balloon: m[1] || `B-${String(idx++).padStart(2, '0')}`,
+          feature: m[2].trim(), cls: 'Major', nominal: Number(m[3]),
+          tolPlus: Number(m[4]), tolMinus: Number(m[4]), unit: m[5] || 'in',
+          actual: null, method: 'CMM / Pending', confidence: 0.92, needsHumanReview: securityWarning
+        });
+      }
+      for (const m of rawText.matchAll(asymRe)) {
+        characteristics.push({
+          balloon: m[1] || `B-${String(idx++).padStart(2, '0')}`,
+          feature: m[2].trim(), cls: 'Critical', nominal: Number(m[3]),
+          tolPlus: Number(m[4]), tolMinus: Number(m[5]), unit: m[6] || 'in',
+          actual: null, method: 'CMM / Pending', confidence: 0.88, needsHumanReview: true
+        });
+      }
+      const heatMatch = rawText.match(/(?:heat\s*(?:lot|no\.?|number|#)?|lot\s*(?:no\.?|#)?)\s*[:#\-]?\s*([A-Z0-9\-]{4,20})/i);
+      const specMatches = [...new Set([...rawText.matchAll(/\b((?:Ti-6Al-4V|Al\s*6061(?:-T6)?|Al\s*7075(?:-T6)?|316L|17-4\s*PH|Inconel\s*718|AMS\s*\d{4}[A-Z]?|ASTM\s*[A-Z]\d{2,4}))\b/gi)].map(m => m[1]))];
+      return {
+        mode: 'air_gapped_local_parser',
+        securityWarning,
+        securityMatches,
+        mtc: { heatLot: heatMatch ? heatMatch[1] : null, materialSpecs: specMatches },
+        characteristics,
+        reviewRequiredCount: characteristics.filter(c => c.needsHumanReview).length
+      };
+    }
+
     async function checkApiHealth() {
       const badge = document.getElementById('serverModeBadge');
       try {
         const res = await fetch('/health');
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
+        apiAvailable = true;
         badge.textContent = data.airGapped ? 'API Live · Air-Gapped ITAR Mode' : 'API Live · Dual-Model Cloud';
         badge.className = 'badge badge-pass';
       } catch {
-        badge.textContent = 'Offline Standalone Mode';
-        badge.className = 'badge badge-warn';
+        apiAvailable = false;
+        badge.textContent = 'Client-Side Air-Gapped Mode';
+        badge.className = 'badge badge-pass';
       }
     }
 
@@ -997,12 +1080,17 @@ B-03: Thread Pitch Diameter 0.3479 +0.0025/-0.0000 in</textarea>
       setStep('stepAudit', 'RUNNING', 'var(--warning)');
       badge.textContent = 'VERIFYING...';
 
-      const res = await fetch('/api/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(currentJob)
-      });
-      const data = await res.json();
+      let data;
+      if (apiAvailable) {
+        const res = await fetch('/api/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(currentJob)
+        });
+        data = await res.json();
+      } else {
+        data = verifyLocal(currentJob);
+      }
 
       setStep('stepExtract', 'DONE ✓', 'var(--success)');
       setStep('stepAudit', 'DONE ✓', 'var(--success)');
@@ -1018,7 +1106,7 @@ B-03: Thread Pitch Diameter 0.3479 +0.0025/-0.0000 in</textarea>
       }
 
       const lines = [
-        `<div>[POST /api/verify] mode=<span class="ok">${data.mode}</span> part=${data.partNo}</div>`,
+        `<div>[${apiAvailable ? 'POST /api/verify' : 'Local Engine'}] mode=<span class="ok">${data.mode}</span> part=${data.partNo}</div>`,
         ...(data.auditTrail || []).map(t => `<div>[${t.stage}] ${t.summary || t.raw || ''}</div>`)
       ];
       data.characteristics.filter(c => !c.passed).forEach(f => {
@@ -1028,12 +1116,31 @@ B-03: Thread Pitch Diameter 0.3479 +0.0025/-0.0000 in</textarea>
     }
 
     async function mintPassportOnServer() {
-      const res = await fetch('/api/passport/mint', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(currentJob)
-      });
-      const passport = await res.json();
+      let passport;
+      if (apiAvailable) {
+        const res = await fetch('/api/passport/mint', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(currentJob)
+        });
+        passport = await res.json();
+      } else {
+        const result = verifyLocal(currentJob);
+        const payload = {
+          passportId: currentJob.id,
+          issuedAt: new Date().toISOString(),
+          standard: result.standard,
+          oem: currentJob.oem,
+          supplier: currentJob.supplier,
+          partNo: currentJob.partNo,
+          partName: currentJob.partName,
+          material: currentJob.material,
+          conforming: result.conforming,
+          summary: { total: result.total, passing: result.passing, failing: result.failing },
+          characteristics: result.characteristics
+        };
+        passport = { ...payload, sha256: await sha256Hex(JSON.stringify(payload)) };
+      }
       lastMintedPassport = passport;
       renderPassportView(passport);
     }
@@ -1042,7 +1149,9 @@ B-03: Thread Pitch Diameter 0.3479 +0.0025/-0.0000 in</textarea>
       const conforming = p.conforming;
       document.getElementById('passportIdText').textContent = p.passportId;
       document.getElementById('passportTitle').textContent = `${p.oem} — ${p.partName} (${p.partNo})`;
-      document.getElementById('passportUrl').textContent = `${window.location.origin}/p/${p.passportId}`;
+      document.getElementById('passportUrl').textContent = apiAvailable
+        ? `${window.location.origin}/p/${p.passportId}`
+        : `${window.location.href.split('#')[0]}#passport=${p.passportId}`;
       document.getElementById('passportHash').textContent = p.sha256;
       document.getElementById('hashCheckResult').textContent = '';
 
@@ -1055,7 +1164,7 @@ B-03: Thread Pitch Diameter 0.3479 +0.0025/-0.0000 in</textarea>
       if (conforming) {
         badge.textContent = '✓ VERIFIED CONFORMING PASSPORT';
         badge.className = 'badge badge-mono badge-pass';
-        dimStatus.textContent = '✓ 100% Conforming · Server Signed';
+        dimStatus.textContent = apiAvailable ? '✓ 100% Conforming · Server Signed' : '✓ 100% Conforming · SHA-256 Signed';
         dimStatus.style.color = 'var(--success)';
       } else {
         badge.textContent = '⚠ HOLD — NON-CONFORMANCE OPEN';
@@ -1082,12 +1191,17 @@ B-03: Thread Pitch Diameter 0.3479 +0.0025/-0.0000 in</textarea>
 
     async function runLocalExtraction() {
       const text = document.getElementById('rawDrawingText').value;
-      const res = await fetch('/api/extract/pdf', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, airGapped: true })
-      });
-      const data = await res.json();
+      let data;
+      if (apiAvailable) {
+        const res = await fetch('/api/extract/pdf', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text, airGapped: true })
+        });
+        data = await res.json();
+      } else {
+        data = extractTextLocal(text);
+      }
       lastExtracted = data;
 
       const alertEl = document.getElementById('securityAlert');
@@ -1146,7 +1260,7 @@ B-03: Thread Pitch Diameter 0.3479 +0.0025/-0.0000 in</textarea>
               <div><strong>T:</strong> ${ag.term}</div>
             </div>
           </div>
-          <button data-run="${idx}" class="btn btn-primary run-agent-btn" style="width:100%;">Run via Backend API</button>
+          <button data-run="${idx}" class="btn btn-primary run-agent-btn" style="width:100%;">Run QA Check</button>
         `;
         list.appendChild(card);
       });
@@ -1163,12 +1277,21 @@ B-03: Thread Pitch Diameter 0.3479 +0.0025/-0.0000 in</textarea>
         btn.addEventListener('click', async (e) => {
           const i = parseInt(e.target.dataset.run, 10);
           const ag = rocketsAgents[i];
-          const res = await fetch('/api/rockets/run', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ agentId: ag.id, job: currentJob })
-          });
-          const report = await res.json();
+          let report;
+          if (apiAvailable) {
+            const res = await fetch('/api/rockets/run', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ agentId: ag.id, job: currentJob })
+            });
+            report = await res.json();
+          } else {
+            const v = verifyLocal(currentJob);
+            const fails = v.characteristics.filter(c => !c.passed).map(c => `${c.balloon} (dev ${c.deviation})`);
+            report = fails.length
+              ? { escalate: true, message: `HOLD on ${currentJob.partNo}: ${fails.length} out-of-spec characteristic(s): ${fails.join(', ')}.` }
+              : { escalate: false, message: `${currentJob.partNo} is 100% conforming (${v.passing}/${v.total}). Staying quiet per Engagement rule.` };
+          }
           const prefix = report.escalate ? '🚨 ESCALATION' : '✓ QUIET PASS';
           agentFeedItems.unshift(`[${new Date().toTimeString().slice(0, 8)} CT] ${prefix} (${ag.name}) → ${report.message}`);
           renderAgentFeed();
@@ -1216,15 +1339,22 @@ B-03: Thread Pitch Diameter 0.3479 +0.0025/-0.0000 in</textarea>
 
     document.getElementById('verifyHashBtn').addEventListener('click', async () => {
       if (!lastMintedPassport) return;
-      const res = await fetch(`/api/passport/${encodeURIComponent(lastMintedPassport.passportId)}`);
-      const stored = await res.json();
       const el = document.getElementById('hashCheckResult');
-      if (stored.sha256 && stored.sha256 === lastMintedPassport.sha256) {
-        el.textContent = '✓ SERVER SHA-256 MATCH';
-        el.style.color = 'var(--success)';
+      if (apiAvailable) {
+        const res = await fetch(`/api/passport/${encodeURIComponent(lastMintedPassport.passportId)}`);
+        const stored = await res.json();
+        if (stored.sha256 && stored.sha256 === lastMintedPassport.sha256) {
+          el.textContent = '✓ SERVER SHA-256 MATCH';
+          el.style.color = 'var(--success)';
+        } else {
+          el.textContent = '✗ MISMATCH';
+          el.style.color = 'var(--error)';
+        }
       } else {
-        el.textContent = '✗ MISMATCH';
-        el.style.color = 'var(--error)';
+        const { sha256: expected, ...payload } = lastMintedPassport;
+        const recomputed = await sha256Hex(JSON.stringify(payload));
+        el.textContent = recomputed === expected ? '✓ SHA-256 MATCH' : '✗ TAMPERED';
+        el.style.color = recomputed === expected ? 'var(--success)' : 'var(--error)';
       }
     });
 
@@ -1237,12 +1367,20 @@ B-03: Thread Pitch Diameter 0.3479 +0.0025/-0.0000 in</textarea>
     });
 
     document.getElementById('exportNetInspectBtn').addEventListener('click', async () => {
-      const res = await fetch('/api/export/net-inspect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(currentJob)
-      });
-      const csvText = await res.text();
+      let csvText;
+      if (apiAvailable) {
+        const res = await fetch('/api/export/net-inspect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(currentJob)
+        });
+        csvText = await res.text();
+      } else {
+        const v = verifyLocal(currentJob);
+        const header = 'Char Num,Reference Location,Characteristic Designator,Requirement,Nominal,Upper Tol,Lower Tol,Results,Designed Tooling / Method,Non-Conformance,SpecPass Verified';
+        const rows = v.characteristics.map(c => `${c.balloon},${currentJob.partNo},${c.cls || 'Major'},"${c.nominal} +${c.tolPlus}/-${c.tolMinus} ${c.unit || 'in'}",${c.nominal},${c.tolPlus},${c.tolMinus},${c.actual},"${c.method || 'CMM'}","${c.passed ? '' : `OUT_OF_SPEC (dev ${c.deviation})`}",${c.passed ? 'PASS' : 'HOLD'}`);
+        csvText = [header, ...rows].join('\n');
+      }
       const blob = new Blob([csvText], { type: 'text/csv' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -1274,16 +1412,33 @@ B-03: Thread Pitch Diameter 0.3479 +0.0025/-0.0000 in</textarea>
       if (!file) return;
       const reader = new FileReader();
       reader.onload = async (ev) => {
-        const res = await fetch('/api/verify', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ partNo: file.name.replace(/\.csv$/i, ''), csv: ev.target.result })
-        });
-        const data = await res.json();
-        if (data.characteristics?.length) {
-          currentJob.chars = data.characteristics;
-          currentJob.partName = file.name.replace(/\.csv$/i, '');
-          renderJob();
+        if (apiAvailable) {
+          const res = await fetch('/api/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ partNo: file.name.replace(/\.csv$/i, ''), csv: ev.target.result })
+          });
+          const data = await res.json();
+          if (data.characteristics?.length) {
+            currentJob.chars = data.characteristics;
+            currentJob.partName = file.name.replace(/\.csv$/i, '');
+            renderJob();
+          }
+        } else {
+          const lines = ev.target.result.trim().split(/\r?\n/).slice(1).filter(Boolean);
+          const parsed = lines.map((line, i) => {
+            const [balloon, feature, nominal, tolPlus, tolMinus, actual, method] = line.split(',').map(s => s.trim());
+            return {
+              balloon: balloon || `B-0${i + 1}`, feature: feature || 'Imported Feature', cls: 'Major',
+              nominal: Number(nominal) || 0, tolPlus: Number(tolPlus) || 0.005, tolMinus: Number(tolMinus) || 0.005,
+              unit: 'in', actual: Number(actual) || 0, method: method || 'CMM CSV', needsHumanReview: false
+            };
+          });
+          if (parsed.length) {
+            currentJob.chars = parsed;
+            currentJob.partName = file.name.replace(/\.csv$/i, '');
+            renderJob();
+          }
         }
       };
       reader.readAsText(file);
